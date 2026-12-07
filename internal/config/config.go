@@ -53,6 +53,14 @@ type IntakeConfig struct {
 	// upgrade, e.g. 0.25 means incoming must be at least 25% higher bitrate.
 	DuplicateBitrateUpgradeThreshold float64 `yaml:"duplicate_bitrate_upgrade_threshold"`
 
+	// DiscardFolder receives any file MediaForge discards on its own during
+	// duplicate auto-resolution (the losing incoming file on auto-keep, the
+	// replaced library file on auto-replace), so a wrong automatic call is
+	// recoverable. Files a human discards from the Review Queue are not moved
+	// here. Nothing is ever purged automatically. Empty means
+	// "<staging_folder>/Discarded" (see EffectiveDiscardFolder).
+	DiscardFolder string `yaml:"discard_folder"`
+
 	// EnableNamingLookup controls whether files go through TMDB/TVDB/OMDb
 	// identification and naming-template rename. When false, files pass
 	// through to their output destination with their original filename, no
@@ -60,6 +68,19 @@ type IntakeConfig struct {
 	// identification never runs). Defaults to true; see Load()'s handling of
 	// existing config files that predate this field.
 	EnableNamingLookup bool `yaml:"enable_naming_lookup"`
+}
+
+// EffectiveDiscardFolder returns DiscardFolder, or "<StagingFolder>/Discarded"
+// when unset. Returns "" if neither is configured — callers must then route
+// to the Review Queue rather than delete anything.
+func (c *IntakeConfig) EffectiveDiscardFolder() string {
+	if c.DiscardFolder != "" {
+		return c.DiscardFolder
+	}
+	if c.StagingFolder != "" {
+		return filepath.Join(c.StagingFolder, "Discarded")
+	}
+	return ""
 }
 
 type APIsConfig struct {

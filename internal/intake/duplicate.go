@@ -19,6 +19,13 @@ type DuplicateFileInfo struct {
 	Height     int    `json:"height"`
 	BitrateBps int64  `json:"bitrate_bps"`
 	FileSizeB  int64  `json:"filesize_bytes"`
+	// DurationSec is the probed runtime in seconds; 0 if unknown.
+	DurationSec float64 `json:"duration_sec,omitempty"`
+}
+
+// ToUpgrade adapts a DuplicateFileInfo to upgrade.FileInfo for upgrade.Decide.
+func (f DuplicateFileInfo) ToUpgrade() upgrade.FileInfo {
+	return upgrade.FileInfo{Codec: f.Codec, Width: f.Width, Height: f.Height, BitrateBps: f.BitrateBps, DurationSec: f.DurationSec}
 }
 
 // DuplicateContext is stored in ReviewEntry.DuplicateInfo for duplicate-file review entries.
@@ -33,10 +40,10 @@ type DuplicateContext struct {
 type duplicateDecision int
 
 const (
-	dupNone         duplicateDecision = iota // destination does not exist
-	dupSendReview                            // send to Review Queue for user decision
-	dupAutoReplace                           // incoming is an unambiguous upgrade — replace existing
-	dupAutoKeep                              // existing is an unambiguous upgrade — discard incoming
+	dupNone        duplicateDecision = iota // destination does not exist
+	dupSendReview                           // send to Review Queue for user decision
+	dupAutoReplace                          // incoming is an unambiguous upgrade — replace existing
+	dupAutoKeep                             // existing is an unambiguous upgrade — discard incoming
 )
 
 // dupResult is the output of checkDuplicate.
@@ -51,8 +58,8 @@ type dupResult struct {
 // resolve automatically, per the shared internal/upgrade rules.
 func decideDuplicateAction(incoming, existing DuplicateFileInfo, bitrateThreshold float64) (duplicateDecision, string) {
 	decision, reason := upgrade.Decide(
-		upgrade.FileInfo{Codec: incoming.Codec, Width: incoming.Width, Height: incoming.Height, BitrateBps: incoming.BitrateBps},
-		upgrade.FileInfo{Codec: existing.Codec, Width: existing.Width, Height: existing.Height, BitrateBps: existing.BitrateBps},
+		incoming.ToUpgrade(),
+		existing.ToUpgrade(),
 		bitrateThreshold,
 	)
 	switch decision {
@@ -101,15 +108,18 @@ func checkDuplicate(ctx context.Context, prober *ffmpeg.Prober, incomingPath, de
 		Existing: existing,
 	}
 
+	reason := fmt.Sprintf("duplicate: file already exists at destination %s", destPath)
 	if duplicateResolution != "manual" {
-		if decision, reason := decideDuplicateAction(incoming, existing, bitrateThreshold); decision != dupSendReview {
-			return dupResult{decision: decision, reason: reason, ctx: dupCtx}
+		decision, decideReason := decideDuplicateAction(incoming, existing, bitrateThreshold)
+		if decision != dupSendReview {
+			return dupResult{decision: decision, reason: decideReason, ctx: dupCtx}
 		}
+		reason += " — " + decideReason
 	}
 
 	return dupResult{
 		decision: dupSendReview,
-		reason:   fmt.Sprintf("duplicate: file already exists at destination %s", destPath),
+		reason:   reason,
 		ctx:      dupCtx,
 	}
 }
@@ -121,12 +131,13 @@ func probeToFileInfo(path string, probe *ffmpeg.ProbeResult) DuplicateFileInfo {
 		size = info.Size()
 	}
 	return DuplicateFileInfo{
-		Path:       path,
-		Codec:      probe.VideoCodec,
-		Width:      probe.Width,
-		Height:     probe.Height,
-		BitrateBps: probe.Bitrate,
-		FileSizeB:  size,
+		Path:        path,
+		Codec:       probe.VideoCodec,
+		Width:       probe.Width,
+		Height:      probe.Height,
+		BitrateBps:  probe.Bitrate,
+		FileSizeB:   size,
+		DurationSec: probe.Duration.Seconds(),
 	}
 }
 

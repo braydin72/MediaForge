@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-07
+
+### Added
+- Discard folder setting (`intake.discard_folder`, Settings → Discard folder;
+  default `<staging_folder>/Discarded`). Files MediaForge discards on its own
+  during duplicate auto-resolution are kept there instead of deleted. Never
+  emptied automatically.
+- Files modified: internal/config/config.go, internal/api/handler.go,
+  web/templates/index.html
+
+### Fixed
+- Duplicate auto-resolution discarded a full-length incoming file in favor of a
+  truncated library copy (real case: "The Polar Express (2004)" — library copy
+  was a broken 27-minute file at 3840x1608; the re-download at 3840x1600 was
+  auto-deleted because 1608 > 1600). `upgrade.Decide` now (1) sends any
+  duplicate whose runtimes differ by more than max(60s, 5%) to the Review Queue
+  with both runtimes in the reason, before any quality comparison, and
+  (2) treats pixel counts within 10% as equal resolution so crop differences
+  are no longer an "upgrade". Applies to intake, post-encode, and Review Queue
+  duplicate checks. Duplicate comparison cards now show each file's runtime.
+- Files modified: internal/upgrade/upgrade.go, internal/upgrade/upgrade_test.go,
+  internal/intake/duplicate.go, internal/jobs/worker.go, internal/api/handler.go,
+  web/templates/index.html, MEDIAFORGE_SPEC.md, CLAUDE.md
+- Duplicate auto-resolution hard-deleted the losing file (and auto-replace
+  overwrote the library file), so a wrong automatic call was unrecoverable.
+  Files MediaForge discards on its own now move to a new discard folder
+  (`intake.discard_folder`, default `<staging_folder>/Discarded`, settable in
+  Settings) with a timestamp prefix; if that move fails, nothing is removed and
+  the file goes to the Review Queue. Human discards from the Review Queue are
+  unchanged. Review Queue duplicate reasons now include the auto-resolve
+  explanation (e.g. the runtime mismatch) instead of only "file already exists".
+- Files modified: internal/config/config.go, internal/config/config_test.go,
+  internal/util/file.go, internal/util/file_test.go, internal/intake/watcher.go,
+  internal/intake/duplicate.go, internal/jobs/worker.go, internal/api/handler.go,
+  web/templates/index.html, MEDIAFORGE_SPEC.md, CLAUDE.md
+
 ## [1.9.1] - 2026-10-29
 
 ### Fixed

@@ -1,5 +1,42 @@
 CURRENT STATE NOTE
 
+=== Latest session: automatic discards go to a discard folder, not delete ===
+
+- Every automatic duplicate discard (auto-keep: incoming file; auto-replace:
+  existing library file) now uses util.MoveToDiscard into
+  IntakeConfig.EffectiveDiscardFolder(). Sites: intake/watcher.go (HEVC path),
+  jobs/worker.go (post-encode), api/handler.go ResolveReviewEntry (metadata
+  pick that hits a duplicate; startReplaceMove gained discardDir +
+  onDiscardFail params, "" / nil for human Replace). Move failure => Review
+  Queue, nothing deleted/overwritten.
+- Human Review Queue Keep Existing / Replace still delete/overwrite directly
+  (user's explicit decision — no holding folder wanted there).
+- New config field: intake.discard_folder (yaml discard_folder; API/settings
+  key intake_discard_folder). Blank = <staging_folder>/Discarded. Never purged
+  automatically — follow-up if disk usage becomes a concern.
+- Review-path duplicate reasons now append upgrade.Decide's reason (previous
+  session's runtime message wasn't actually reaching the Review Queue).
+- Follow-up: auto-keep/replace paths still have no integration tests (need
+  ffprobe); not verified on a live run; Settings drawer not browser-tested.
+
+=== Prior session: duplicate auto-resolve kept a truncated library file ===
+
+- Real case: library "The Polar Express (2004)" was a broken 27-min file at
+  3840x1608; full re-download at 3840x1600 was auto-discarded (1608 > 1600).
+- internal/upgrade/upgrade.go: FileInfo.DurationSec added. Decide now returns
+  Review first when runtimes differ by > max(60s, 5% of longer); pixel counts
+  within 10% count as equal resolution. Both are constants, not config.
+- DurationSec wired through intake (DuplicateFileInfo, new ToUpgrade method),
+  jobs post-encode check, and api Review Queue replace check. Stored in
+  duplicate_info JSON as `duration_sec`; Review Queue duplicate card shows it.
+- No new config fields, endpoints, or CLI flags. Behavior defaults changed as
+  above (noted in spec + CLAUDE.md). Unknown duration on either side keeps the
+  old behavior.
+- Follow-up: not verified against a live intake run. go build, test, and
+  golangci-lint (GOTOOLCHAIN=go1.25.5) pass. Settings drawer / Review Queue tab
+  not manually tested in a browser after the small index.html change.
+
+
 === Latest session: fixed TVDB remake series selection + LLM fallback for uncertain matches ===
 
 - Real case: "Treasure Island (2026) - S01E02 - Chapter 2_ Great Britain.mp4"

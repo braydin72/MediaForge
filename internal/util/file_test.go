@@ -275,3 +275,45 @@ func TestSafeMoveWithProgress(t *testing.T) {
 		}
 	})
 }
+
+func TestMoveToDiscard(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "incoming", "The Polar Express (2004).mp4")
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	discardDir := filepath.Join(dir, "Discarded")
+
+	dst, err := MoveToDiscard(src, discardDir)
+	if err != nil {
+		t.Fatalf("MoveToDiscard: %v", err)
+	}
+	if filepath.Dir(dst) != discardDir {
+		t.Errorf("dst %q not inside discard dir %q", dst, discardDir)
+	}
+	if got := filepath.Base(dst); len(got) < 16 || got[15:] != "_The Polar Express (2004).mp4" {
+		t.Errorf("dst name %q missing timestamp prefix or original name", got)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Errorf("source still exists after move")
+	}
+	if b, err := os.ReadFile(dst); err != nil || string(b) != "video" {
+		t.Errorf("discarded file content wrong: %q, %v", b, err)
+	}
+}
+
+func TestMoveToDiscard_NoFolderLeavesSourceInPlace(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "a.mkv")
+	if err := os.WriteFile(src, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MoveToDiscard(src, ""); err == nil {
+		t.Fatal("expected error with empty discard folder")
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source must be untouched on failure: %v", err)
+	}
+}

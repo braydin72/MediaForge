@@ -114,3 +114,17 @@ workers: 4`
 		t.Errorf("expected default ffmpeg path, got %s", cfg.FFmpegPath)
 	}
 }
+
+func TestEffectiveDiscardFolder(t *testing.T) {
+	staging := filepath.Join("data", "staging")
+	if got, want := (&IntakeConfig{StagingFolder: staging}).EffectiveDiscardFolder(), filepath.Join(staging, "Discarded"); got != want {
+		t.Errorf("default: got %q, want %q", got, want)
+	}
+	custom := filepath.Join("data", "trash")
+	if got := (&IntakeConfig{StagingFolder: staging, DiscardFolder: custom}).EffectiveDiscardFolder(); got != custom {
+		t.Errorf("explicit: got %q, want %q", got, custom)
+	}
+	if got := (&IntakeConfig{}).EffectiveDiscardFolder(); got != "" {
+		t.Errorf("unconfigured: got %q, want empty", got)
+	}
+}

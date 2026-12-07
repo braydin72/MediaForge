@@ -495,7 +495,14 @@ default `"auto"`) and `intake.duplicate_bitrate_upgrade_threshold` (default `0.2
 
 **Auto-resolution rules (in order), `upgrade.Decide`:**
 
+0. **Runtime mismatch — always Review Queue**
+   - If both runtimes are known and differ by more than max(60s, 5% of the longer runtime),
+     the files are not the same content (one is truncated/corrupt, or a different cut such as
+     theatrical vs extended). No resolution/codec/bitrate signal can override this.
+
 1. **Resolution mismatch — keep higher**
+   - Pixel counts within 10% of each other are treated as equal resolution (crop
+     differences like 3840x1600 vs 3840x1608 are not an upgrade) and fall through to rule 2
    - Incoming higher resolution than existing → auto-replace (log action, no queue entry)
    - Existing higher resolution than incoming → auto-keep (discard incoming, log action, no queue entry)
 
@@ -510,7 +517,16 @@ default `"auto"`) and `intake.duplicate_bitrate_upgrade_threshold` (default `0.2
      despite the size drop, so this always needs a manual comparison rather than a silent auto-keep)
    - Within threshold → Review Queue (too close to call automatically)
 
-4. **Ambiguous / inconclusive** → Review Queue with full context
+4. **Ambiguous / inconclusive** → Review Queue with full context; the reason includes
+   `upgrade.Decide`'s explanation (e.g. both runtimes on a runtime mismatch)
+
+**Automatic discards are never hard deletes.** Whenever MediaForge discards a file on its own
+(the incoming file on auto-keep, the replaced library file on auto-replace — at intake,
+post-encode, or when a Review Queue metadata pick hits a duplicate), the file is moved to
+`intake.discard_folder` (default `<staging_folder>/Discarded`) as `YYYYMMDD-HHMMSS_<name>`.
+If that move fails, nothing is deleted or overwritten and the file goes to the Review Queue
+with the failure reason. The folder is never emptied automatically. Files a human discards
+via the Review Queue (Keep Existing / Replace buttons) are not routed there.
 
 **VMAF-based auto-resolution:** not implemented — VMAF scoring exists in the codebase
 (`internal/ffmpeg/vmaf`) for SmartShrink's own CRF-selection loop, but `upgrade.Decide` does not
@@ -518,7 +534,7 @@ call it. Any case where resolution/codec/bitrate are inconclusive (or where inco
 lower) falls through to the Review Queue rather than being scored automatically.
 
 **Review Queue entry for unresolved duplicates:**
-- Side-by-side panel: codec, resolution, bitrate, file size for incoming vs existing
+- Side-by-side panel: codec, resolution, runtime, bitrate, file size for incoming vs existing
 - **Replace** button — overwrites existing with incoming (async move job with a progress bar; see `internal/api`'s `startReplaceMove`)
 - **Keep Existing** button — discards incoming, removes entry
 

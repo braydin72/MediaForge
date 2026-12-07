@@ -57,3 +57,44 @@ func TestDecide_Ambiguous(t *testing.T) {
 		t.Errorf("no comparable data: got %v, want Review", d)
 	}
 }
+
+// Real case: "The Polar Express (2004)" — the library copy was a truncated
+// 27-minute file at 3840x1608; a full-length re-download at 3840x1600 was
+// auto-discarded because 1608 > 1600. A runtime mismatch must go to Review.
+func TestDecide_DurationMismatchGoesToReview(t *testing.T) {
+	incoming := FileInfo{Codec: "hevc", Width: 3840, Height: 1600, BitrateBps: 20_000_000, DurationSec: 100 * 60}
+	existing := FileInfo{Codec: "hevc", Width: 3840, Height: 1608, BitrateBps: 20_000_000, DurationSec: 27 * 60}
+
+	if d, reason := Decide(incoming, existing, 0.25); d != Review {
+		t.Errorf("truncated existing file: got %v (%s), want Review", d, reason)
+	}
+	// Even an otherwise-unambiguous resolution upgrade must not override a runtime mismatch.
+	bigger := FileInfo{Codec: "hevc", Width: 3840, Height: 2160, BitrateBps: 20_000_000, DurationSec: 27 * 60}
+	if d, _ := Decide(bigger, incoming, 0.25); d != Review {
+		t.Errorf("higher-res but truncated incoming: got %v, want Review", d)
+	}
+}
+
+func TestDecide_DurationWithinTolerance(t *testing.T) {
+	// Same movie, different releases: a few seconds of runtime difference is normal.
+	incoming := FileInfo{Codec: "hevc", Width: 3840, Height: 2160, DurationSec: 6000}
+	existing := FileInfo{Codec: "hevc", Width: 1920, Height: 1080, DurationSec: 6030}
+	if d, _ := Decide(incoming, existing, 0.25); d != Replace {
+		t.Errorf("runtimes within tolerance, higher-res incoming: got %v, want Replace", d)
+	}
+	// Unknown duration on one side keeps the prior behavior.
+	existing.DurationSec = 0
+	if d, _ := Decide(incoming, existing, 0.25); d != Replace {
+		t.Errorf("unknown existing duration: got %v, want Replace", d)
+	}
+}
+
+func TestDecide_CropDifferenceIsEqualResolution(t *testing.T) {
+	// 3840x1600 vs 3840x1608 is a crop difference, not a resolution upgrade;
+	// with nothing else to separate them it must go to Review.
+	incoming := FileInfo{Codec: "hevc", Width: 3840, Height: 1600, BitrateBps: 20_000_000}
+	existing := FileInfo{Codec: "hevc", Width: 3840, Height: 1608, BitrateBps: 20_000_000}
+	if d, reason := Decide(incoming, existing, 0.25); d != Review {
+		t.Errorf("crop-only difference: got %v (%s), want Review", d, reason)
+	}
+}
