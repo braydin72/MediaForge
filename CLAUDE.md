@@ -42,6 +42,7 @@ Use conventional commit style: `fix(scope): description`, `feat(scope): descript
 - Never pass year as a search filter to TMDB or TVDB lookups — year is used only for confidence scoring, not as a search query parameter (this caused real bugs earlier in development).
 - Never auto-append (1)/(2) suffixes on duplicate files at the library destination.
 - Duplicates may be auto-resolved (replace or discard incoming) only when the upgrade is unambiguous per `internal/upgrade` (runtimes match within max(60s, 5%) — a runtime mismatch always goes to Review — and then higher resolution beyond a 10% pixel-count tolerance, HEVC/AV1 over AVC at equal resolution, or a meaningfully higher bitrate at equal resolution/codec) and `intake.duplicate_resolution` is `"auto"` (the default). Anything ambiguous still routes to the Review Queue for manual decision — never silently guess on a close call.
+- Never hard-delete or overwrite a file as the result of an automatic decision — move it to `intake.discard_folder` via `util.MoveToDiscard` first, and route to the Review Queue if that fails. Only human Review Queue actions may delete outright.
 
 ## Project structure quick reference
 

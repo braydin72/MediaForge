@@ -2909,6 +2909,17 @@
                         </div>
                         <div class="setting-item setting-item-stacked">
                             <div class="setting-info">
+                                <div class="setting-name">Discard folder</div>
+                                <div class="setting-desc">Files MediaForge discards on its own during duplicate auto-resolution are moved here instead of deleted. Never emptied automatically. Blank = &lt;staging folder&gt;/Discarded</div>
+                            </div>
+                            <div class="setting-control">
+                                <input type="text" class="setting-input-wide" id="setting-intake-discard-folder"
+                                       placeholder="(staging folder)/Discarded"
+                                       onchange="updateSetting('intake_discard_folder', this.value)">
+                            </div>
+                        </div>
+                        <div class="setting-item setting-item-stacked">
+                            <div class="setting-info">
                                 <div class="setting-name">Movies library</div>
                                 <div class="setting-desc">Destination for identified movies</div>
                             </div>
@@ -5471,6 +5482,7 @@
                 document.getElementById('setting-media-path').value = config.media_path || '';
                 document.getElementById('setting-intake-watch-folder').value = config.intake_watch_folder || '/incoming';
                 document.getElementById('setting-intake-staging-folder').value = config.intake_staging_folder || '/staging';
+                document.getElementById('setting-intake-discard-folder').value = config.intake_discard_folder || '';
                 document.getElementById('setting-intake-library-movies').value = config.intake_library_movies || '/media/Movies';
                 document.getElementById('setting-intake-library-tv').value = config.intake_library_tv_shows || '/media/TV Shows';
                 document.getElementById('setting-intake-stability-interval').value = config.intake_stability_interval || 5;

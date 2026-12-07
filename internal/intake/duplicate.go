@@ -108,15 +108,18 @@ func checkDuplicate(ctx context.Context, prober *ffmpeg.Prober, incomingPath, de
 		Existing: existing,
 	}
 
+	reason := fmt.Sprintf("duplicate: file already exists at destination %s", destPath)
 	if duplicateResolution != "manual" {
-		if decision, reason := decideDuplicateAction(incoming, existing, bitrateThreshold); decision != dupSendReview {
-			return dupResult{decision: decision, reason: reason, ctx: dupCtx}
+		decision, decideReason := decideDuplicateAction(incoming, existing, bitrateThreshold)
+		if decision != dupSendReview {
+			return dupResult{decision: decision, reason: decideReason, ctx: dupCtx}
 		}
+		reason += " — " + decideReason
 	}
 
 	return dupResult{
 		decision: dupSendReview,
-		reason:   fmt.Sprintf("duplicate: file already exists at destination %s", destPath),
+		reason:   reason,
 		ctx:      dupCtx,
 	}
 }

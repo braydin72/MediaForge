@@ -773,6 +773,7 @@ func (h *Handler) GetConfig(w http.ResponseWriter, r *http.Request) {
 		"intake_enabled":               h.cfg.Intake.Enabled,
 		"intake_watch_folder":          h.cfg.Intake.WatchFolder,
 		"intake_staging_folder":        h.cfg.Intake.StagingFolder,
+		"intake_discard_folder":        h.cfg.Intake.DiscardFolder,
 		"intake_library_movies":        h.cfg.Intake.Library.Movies,
 		"intake_library_tv_shows":      h.cfg.Intake.Library.TVShows,
 		"intake_stability_interval":    h.cfg.Intake.StabilityCheck.IntervalSeconds,
@@ -843,6 +844,7 @@ type UpdateConfigRequest struct {
 	IntakeEnabled             *bool    `json:"intake_enabled,omitempty"`
 	IntakeWatchFolder         *string  `json:"intake_watch_folder,omitempty"`
 	IntakeStagingFolder       *string  `json:"intake_staging_folder,omitempty"`
+	IntakeDiscardFolder       *string  `json:"intake_discard_folder,omitempty"`
 	IntakeLibraryMovies       *string  `json:"intake_library_movies,omitempty"`
 	IntakeLibraryTVShows      *string  `json:"intake_library_tv_shows,omitempty"`
 	IntakeStabilityInterval   *int     `json:"intake_stability_interval,omitempty"`
@@ -1058,6 +1060,9 @@ func (h *Handler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.IntakeStagingFolder != nil {
 		h.cfg.Intake.StagingFolder = *req.IntakeStagingFolder
+	}
+	if req.IntakeDiscardFolder != nil {
+		h.cfg.Intake.DiscardFolder = *req.IntakeDiscardFolder
 	}
 	if req.IntakeLibraryMovies != nil {
 		h.cfg.Intake.Library.Movies = *req.IntakeLibraryMovies
@@ -1489,35 +1494,54 @@ func (h *Handler) ResolveReviewEntry(w http.ResponseWriter, r *http.Request) {
 			decision, decisionReason = upgrade.Decide(dupFileInfoToUpgrade(incoming), dupFileInfoToUpgrade(existing), h.cfg.Intake.DuplicateBitrateUpgradeThreshold)
 		}
 
+		// The user picked metadata here, not a duplicate outcome, so an
+		// auto-resolve is still an automatic decision: whatever it discards
+		// goes to the discard folder, never a hard delete.
+		discardDir := h.cfg.Intake.EffectiveDiscardFolder()
+		dupJSON, _ := json.Marshal(intake.DuplicateContext{Incoming: incoming, Existing: existing})
+		if decision == upgrade.Replace && discardDir == "" {
+			decision = upgrade.Review
+			decisionReason = "duplicate auto-resolve chose replace but no discard folder is configured to preserve the existing file"
+		}
+
 		switch decision {
 		case upgrade.Replace:
 			logger.Info("Review resolve: duplicate auto-resolved, replacing existing library file",
 				"entry_id", id, "dst", libraryPath, "reason", decisionReason)
-			jobID := h.startReplaceMove(id, entry.OriginalPath, libraryPath)
+			jobID := h.startReplaceMove(id, entry.OriginalPath, libraryPath, discardDir, func(err error) {
+				reason := fmt.Sprintf("duplicate: file already exists at destination %s — auto-replace (%s) aborted because the existing file could not be moved to the discard folder: %v", libraryPath, decisionReason, err)
+				if convErr := h.reviewStore.ConvertReviewEntryToDuplicate(id, reason, string(dupJSON)); convErr != nil {
+					logger.Warn("Review resolve: failed to convert entry to duplicate", "entry_id", id, "error", convErr)
+				}
+			})
 			writeJSON(w, http.StatusAccepted, map[string]string{"status": "replacing", "job_id": jobID, "reason": decisionReason})
 			return
 		case upgrade.Keep:
-			logger.Info("Review resolve: duplicate auto-resolved, keeping existing library file",
-				"entry_id", id, "dst", libraryPath, "reason", decisionReason)
-			if err := os.Remove(entry.OriginalPath); err != nil && !os.IsNotExist(err) {
-				logger.Warn("Review resolve: failed to remove incoming file after auto-keep", "entry_id", id, "error", err)
+			discarded, err := util.MoveToDiscard(entry.OriginalPath, discardDir)
+			if err != nil {
+				logger.Warn("Review resolve: auto-keep discard move failed, keeping entry in review", "entry_id", id, "error", err)
+				decisionReason = fmt.Sprintf("duplicate auto-resolve chose to keep the existing library file (%s) but moving the incoming file to the discard folder failed: %v", decisionReason, err)
+				break
 			}
+			logger.Info("Review resolve: duplicate auto-resolved, keeping existing library file",
+				"entry_id", id, "dst", libraryPath, "reason", decisionReason, "discarded", discarded)
 			if err := h.reviewStore.UpdateReviewQueueStatus(id, "discarded"); err != nil {
 				writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			writeJSON(w, http.StatusOK, map[string]string{"status": "kept_existing", "reason": decisionReason})
-			return
-		default:
-			newReason := "duplicate: file already exists at destination " + libraryPath
-			dupCtx := intake.DuplicateContext{Incoming: incoming, Existing: existing}
-			dupJSON, _ := json.Marshal(dupCtx)
-			if err := h.reviewStore.ConvertReviewEntryToDuplicate(id, newReason, string(dupJSON)); err != nil {
-				logger.Warn("Review resolve: failed to convert entry to duplicate", "entry_id", id, "error", err)
-			}
-			writeError(w, http.StatusConflict, newReason)
+			writeJSON(w, http.StatusOK, map[string]string{"status": "kept_existing", "reason": decisionReason, "discarded_to": discarded})
 			return
 		}
+
+		newReason := "duplicate: file already exists at destination " + libraryPath
+		if decisionReason != "" {
+			newReason += " — " + decisionReason
+		}
+		if err := h.reviewStore.ConvertReviewEntryToDuplicate(id, newReason, string(dupJSON)); err != nil {
+			logger.Warn("Review resolve: failed to convert entry to duplicate", "entry_id", id, "error", err)
+		}
+		writeError(w, http.StatusConflict, newReason)
+		return
 	}
 
 	// Try to use the stored FFProbeInfo first (if available from when the entry was created).
@@ -1778,7 +1802,7 @@ func (h *Handler) ReplaceReviewEntry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	jobID := h.startReplaceMove(id, incoming, existing)
+	jobID := h.startReplaceMove(id, incoming, existing, "", nil)
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "replacing", "job_id": jobID})
 }
 
@@ -1828,7 +1852,11 @@ func parseDuplicatePaths(entry *store.ReviewEntry) (incoming, existing string, e
 // (move_started/move_progress/move_complete/move_failed) and updating the
 // review entry's status to "resolved" once the move succeeds. Returns the
 // move job ID immediately; the caller does not wait for completion.
-func (h *Handler) startReplaceMove(entryID, incoming, existing string) string {
+//
+// discardDir is set only for automatic replaces: the existing file is first
+// moved there, and if that fails nothing is overwritten and onDiscardFail is
+// called. Human-initiated Replace passes "" and nil.
+func (h *Handler) startReplaceMove(entryID, incoming, existing, discardDir string, onDiscardFail func(error)) string {
 	jobID := "move-" + uuid.NewString()
 	job := &jobs.Job{ID: jobID, Kind: "move", InputPath: incoming, OutputPath: existing, Status: jobs.StatusRunning, StartedAt: time.Now()}
 	h.queue.BroadcastMoveEvent("move_started", job.Copy())
@@ -1838,6 +1866,24 @@ func (h *Handler) startReplaceMove(entryID, incoming, existing string) string {
 		// replace move — see reviewMoveMu's doc comment on the Handler struct.
 		h.reviewMoveMu.Lock()
 		defer h.reviewMoveMu.Unlock()
+
+		// Automatic replaces preserve the existing file first; a failure
+		// aborts before anything is overwritten.
+		if discardDir != "" {
+			discarded, err := util.MoveToDiscard(existing, discardDir)
+			if err != nil {
+				logger.Warn("Review: auto-replace aborted, could not move existing file to discard folder", "entry_id", entryID, "existing", existing, "error", err)
+				f := job.Copy()
+				f.Status = jobs.StatusFailed
+				f.Error = "auto-replace aborted: could not move existing library file to the discard folder: " + err.Error()
+				h.queue.BroadcastMoveEvent("move_failed", f)
+				if onDiscardFail != nil {
+					onDiscardFail(err)
+				}
+				return
+			}
+			logger.Info("Review: existing library file moved to discard folder before auto-replace", "entry_id", entryID, "discarded", discarded)
+		}
 
 		err := util.SafeMoveWithProgress(incoming, existing, func(copied, total int64) {
 			p := job.Copy()
@@ -1909,7 +1955,7 @@ func (h *Handler) BulkReplaceReviewEntries(w http.ResponseWriter, r *http.Reques
 			failed = append(failed, id)
 			continue
 		}
-		jobID := h.startReplaceMove(id, incoming, existing)
+		jobID := h.startReplaceMove(id, incoming, existing, "", nil)
 		started = append(started, replacing{ID: id, JobID: jobID})
 	}
 

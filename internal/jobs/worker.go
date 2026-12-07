@@ -1159,20 +1159,36 @@ func (w *Worker) processJob(job *Job) {
 				decision, decisionReason = upgrade.Decide(incomingInfo.toUpgradeInfo(), existingInfo.toUpgradeInfo(), w.cfg.Intake.DuplicateBitrateUpgradeThreshold)
 			}
 
+			// Any automatic discard goes to the discard folder, never a hard
+			// delete. If that move fails, fall back to the Review Queue.
+			discardDir := w.cfg.Intake.EffectiveDiscardFolder()
+			var discarded string
+			switch decision {
+			case upgrade.Keep, upgrade.Replace:
+				src := finalPath
+				if decision == upgrade.Replace {
+					src = job.LibraryPath
+				}
+				var discardErr error
+				if discarded, discardErr = util.MoveToDiscard(src, discardDir); discardErr != nil {
+					logger.Warn("Post-encode: auto-resolve discard move failed, queuing for review",
+						"job_id", job.ID, "src", src, "error", discardErr)
+					decisionReason = fmt.Sprintf("duplicate auto-resolve (%s) could not move %s to the discard folder: %v", decisionReason, src, discardErr)
+					decision = upgrade.Review
+				}
+			}
+
 			switch decision {
 			case upgrade.Keep:
 				logger.Info("Post-encode library move: duplicate auto-resolved, keeping existing library file",
-					"job_id", job.ID, "dst", job.LibraryPath, "reason", decisionReason)
-				if err := os.Remove(finalPath); err != nil {
-					logger.Warn("Post-encode: failed to remove incoming file after auto-keep", "job_id", job.ID, "error", err)
-				}
-				_ = w.queue.FailJob(job.ID, "duplicate auto-resolved: kept existing library file ("+decisionReason+")")
+					"job_id", job.ID, "dst", job.LibraryPath, "reason", decisionReason, "discarded", discarded)
+				_ = w.queue.FailJob(job.ID, "duplicate auto-resolved: kept existing library file ("+decisionReason+"); encoded file moved to "+discarded)
 				return
 			case upgrade.Replace:
 				logger.Info("Post-encode library move: duplicate auto-resolved, replacing existing library file",
-					"job_id", job.ID, "dst", job.LibraryPath, "reason", decisionReason)
+					"job_id", job.ID, "dst", job.LibraryPath, "reason", decisionReason, "discarded", discarded)
 				if moveErr := util.SafeMove(finalPath, job.LibraryPath); moveErr != nil {
-					reason := fmt.Sprintf("post-encode move failed: %v", moveErr)
+					reason := fmt.Sprintf("post-encode move failed: %v; the library file it was replacing was moved to %s", moveErr, discarded)
 					logger.Error("Post-encode library move failed", "job_id", job.ID, "src", finalPath, "dst", job.LibraryPath, "error", moveErr)
 					_ = w.queue.FailJob(job.ID, reason)
 					w.queue.SendToReviewQueue(job.ID, finalPath, filepath.Base(job.LibraryPath), reason, "", "system_failure")
@@ -1187,6 +1203,9 @@ func (w *Worker) processJob(job *Job) {
 				}
 			default:
 				reason := fmt.Sprintf("duplicate: file already exists at destination %s", job.LibraryPath)
+				if decisionReason != "" {
+					reason += " — " + decisionReason
+				}
 				logger.Warn("Post-encode library move: duplicate at destination, queuing for review",
 					"job_id", job.ID, "dst", job.LibraryPath)
 				dupInfoJSON := buildPostEncodeDuplicateJSON(incomingInfo, existingInfo)

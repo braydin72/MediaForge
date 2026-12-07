@@ -20,6 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files modified: internal/upgrade/upgrade.go, internal/upgrade/upgrade_test.go,
   internal/intake/duplicate.go, internal/jobs/worker.go, internal/api/handler.go,
   web/templates/index.html, MEDIAFORGE_SPEC.md, CLAUDE.md
+- Duplicate auto-resolution hard-deleted the losing file (and auto-replace
+  overwrote the library file), so a wrong automatic call was unrecoverable.
+  Files MediaForge discards on its own now move to a new discard folder
+  (`intake.discard_folder`, default `<staging_folder>/Discarded`, settable in
+  Settings) with a timestamp prefix; if that move fails, nothing is removed and
+  the file goes to the Review Queue. Human discards from the Review Queue are
+  unchanged. Review Queue duplicate reasons now include the auto-resolve
+  explanation (e.g. the runtime mismatch) instead of only "file already exists".
+- Files modified: internal/config/config.go, internal/config/config_test.go,
+  internal/util/file.go, internal/util/file_test.go, internal/intake/watcher.go,
+  internal/intake/duplicate.go, internal/jobs/worker.go, internal/api/handler.go,
+  web/templates/index.html, MEDIAFORGE_SPEC.md, CLAUDE.md
 
 ## [1.9.1] - 2026-10-29
 

@@ -71,6 +71,20 @@ func SafeMove(src, dst string) error {
 	return nil
 }
 
+// MoveToDiscard moves src into discardDir under a timestamp-prefixed name
+// ("20261207-104056_<base>") so repeated discards of the same title never
+// collide. Returns the new path. discardDir must be non-empty.
+func MoveToDiscard(src, discardDir string) (string, error) {
+	if discardDir == "" {
+		return "", fmt.Errorf("no discard folder configured")
+	}
+	dst := filepath.Join(discardDir, time.Now().Format("20060102-150405")+"_"+filepath.Base(src))
+	if err := SafeMove(src, dst); err != nil {
+		return "", err
+	}
+	return dst, nil
+}
+
 // ProgressFunc reports bytes copied so far out of the known total. It may be
 // called frequently during a copy; implementations should be cheap/non-blocking.
 type ProgressFunc func(bytesCopied, totalBytes int64)

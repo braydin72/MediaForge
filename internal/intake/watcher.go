@@ -35,6 +35,7 @@ const probeTimeout = 2 * time.Minute
 //  3. Run ffprobe to detect the video codec.
 //  4. Route: HEVC → log "ready for library move", H264 → log "ready for staging",
 //     unknown → Review Queue with specific reason.
+//
 // ReviewQueueNotifyFn is called when a file is added to the Review Queue.
 // filename is the base name of the file; reason is the human-readable failure reason.
 type ReviewQueueNotifyFn func(filename, reason string)
@@ -604,15 +605,35 @@ func (w *Watcher) moveHEVCToLibrary(ctx context.Context, path string, probe *ffm
 	case dupAutoKeep:
 		logger.Info("Intake: HEVC duplicate auto-resolved, keeping existing library file",
 			"file", filename, "destination", libraryPath, "reason", dupRes.reason)
-		if err := os.Remove(path); err != nil {
-			logger.Warn("Intake: failed to remove incoming file after auto-keep", "file", filename, "error", err)
+		discarded, err := util.MoveToDiscard(path, w.cfg.EffectiveDiscardFolder())
+		if err != nil {
+			reason := fmt.Sprintf("duplicate auto-resolve chose to keep the existing library file (%s) but moving the incoming file to the discard folder failed: %v", dupRes.reason, err)
+			logger.Warn("Intake: auto-keep discard move failed, queuing for review", "file", filename, "error", err)
+			w.sendDuplicateToReviewQueue(path, reason, probe, dupRes.ctx, correctedName)
+			return
 		}
+		logger.Info("Intake: incoming file moved to discard folder", "file", filename, "discarded", discarded)
 		return
+	}
+
+	// Auto-replace: preserve the library file being replaced in the discard
+	// folder first, so an automatic decision is never an unrecoverable delete.
+	var replacedNote string
+	if dupRes.decision == dupAutoReplace {
+		discarded, err := util.MoveToDiscard(libraryPath, w.cfg.EffectiveDiscardFolder())
+		if err != nil {
+			reason := fmt.Sprintf("duplicate auto-resolve chose to replace the existing library file (%s) but moving it to the discard folder failed: %v", dupRes.reason, err)
+			logger.Warn("Intake: auto-replace discard move failed, queuing for review", "file", filename, "error", err)
+			w.sendDuplicateToReviewQueue(path, reason, probe, dupRes.ctx, correctedName)
+			return
+		}
+		logger.Info("Intake: replaced library file moved to discard folder", "destination", libraryPath, "discarded", discarded)
+		replacedNote = fmt.Sprintf("; the library file it was replacing was moved to %s", discarded)
 	}
 
 	logger.Info("Intake: HEVC moving to library", "file", filename, "destination", libraryPath, "reason", dupRes.reason)
 	if err := util.SafeMove(path, libraryPath); err != nil {
-		reason := fmt.Sprintf("library move failed: %v", err)
+		reason := fmt.Sprintf("library move failed: %v%s", err, replacedNote)
 		logger.Warn("Intake: HEVC move error", "file", filename, "error", err)
 		w.sendToReviewQueue(path, reason, probe, correctedName, store.ReviewCategorySystemFailure)
 		return
