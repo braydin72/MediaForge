@@ -1579,10 +1579,12 @@ type postEncodeFileInfo struct {
 	Height     int    `json:"height"`
 	BitrateBps int64  `json:"bitrate_bps"`
 	FileSizeB  int64  `json:"filesize_bytes"`
+	// DurationSec is the probed runtime in seconds; 0 if unknown.
+	DurationSec float64 `json:"duration_sec,omitempty"`
 }
 
 func (f postEncodeFileInfo) toUpgradeInfo() upgrade.FileInfo {
-	return upgrade.FileInfo{Codec: f.Codec, Width: f.Width, Height: f.Height, BitrateBps: f.BitrateBps}
+	return upgrade.FileInfo{Codec: f.Codec, Width: f.Width, Height: f.Height, BitrateBps: f.BitrateBps, DurationSec: f.DurationSec}
 }
 
 // probePostEncodeDuplicate probes both sides of a post-encode library move conflict.
@@ -1600,6 +1602,7 @@ func probePostEncodeDuplicate(ctx context.Context, prober *ffmpeg.Prober, incomi
 			fi.Width = p.Width
 			fi.Height = p.Height
 			fi.BitrateBps = p.Bitrate
+			fi.DurationSec = p.Duration.Seconds()
 		}
 		return fi
 	}

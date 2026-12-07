@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Duplicate auto-resolution discarded a full-length incoming file in favor of a
+  truncated library copy (real case: "The Polar Express (2004)" — library copy
+  was a broken 27-minute file at 3840x1608; the re-download at 3840x1600 was
+  auto-deleted because 1608 > 1600). `upgrade.Decide` now (1) sends any
+  duplicate whose runtimes differ by more than max(60s, 5%) to the Review Queue
+  with both runtimes in the reason, before any quality comparison, and
+  (2) treats pixel counts within 10% as equal resolution so crop differences
+  are no longer an "upgrade". Applies to intake, post-encode, and Review Queue
+  duplicate checks. Duplicate comparison cards now show each file's runtime.
+- Files modified: internal/upgrade/upgrade.go, internal/upgrade/upgrade_test.go,
+  internal/intake/duplicate.go, internal/jobs/worker.go, internal/api/handler.go,
+  web/templates/index.html, MEDIAFORGE_SPEC.md, CLAUDE.md
+
 ## [1.9.1] - 2026-10-29
 
 ### Fixed

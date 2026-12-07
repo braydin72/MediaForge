@@ -6191,7 +6191,9 @@
                         const res = (info.width && info.height) ? `${info.width}×${info.height}` : '';
                         const br = info.bitrate_bps ? `${(info.bitrate_bps/1000000).toFixed(1)} Mbps` : '';
                         const sz = info.filesize_bytes ? reviewFmtBytes(info.filesize_bytes) : '';
-                        return [info.codec, res, br, sz].filter(Boolean).join(' · ');
+                        const ds = Math.round(info.duration_sec || 0);
+                        const dur = ds ? `${Math.floor(ds/3600)}:${String(Math.floor(ds/60)%60).padStart(2,'0')}:${String(ds%60).padStart(2,'0')}` : '';
+                        return [info.codec, res, dur, br, sz].filter(Boolean).join(' · ');
                     };
                     dupCompareHTML = `
                 <div class="review-dup-compare">

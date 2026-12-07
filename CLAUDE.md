@@ -41,7 +41,7 @@ Use conventional commit style: `fix(scope): description`, `feat(scope): descript
 - Never hardcode Windows or Linux path separators — always use Go's `filepath` package.
 - Never pass year as a search filter to TMDB or TVDB lookups — year is used only for confidence scoring, not as a search query parameter (this caused real bugs earlier in development).
 - Never auto-append (1)/(2) suffixes on duplicate files at the library destination.
-- Duplicates may be auto-resolved (replace or discard incoming) only when the upgrade is unambiguous per `internal/upgrade` (higher resolution, HEVC/AV1 over AVC at equal resolution, or a meaningfully higher bitrate at equal resolution/codec) and `intake.duplicate_resolution` is `"auto"` (the default). Anything ambiguous still routes to the Review Queue for manual decision — never silently guess on a close call.
+- Duplicates may be auto-resolved (replace or discard incoming) only when the upgrade is unambiguous per `internal/upgrade` (runtimes match within max(60s, 5%) — a runtime mismatch always goes to Review — and then higher resolution beyond a 10% pixel-count tolerance, HEVC/AV1 over AVC at equal resolution, or a meaningfully higher bitrate at equal resolution/codec) and `intake.duplicate_resolution` is `"auto"` (the default). Anything ambiguous still routes to the Review Queue for manual decision — never silently guess on a close call.
 
 ## Project structure quick reference
 

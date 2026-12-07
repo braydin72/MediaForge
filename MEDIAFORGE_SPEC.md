@@ -495,7 +495,14 @@ default `"auto"`) and `intake.duplicate_bitrate_upgrade_threshold` (default `0.2
 
 **Auto-resolution rules (in order), `upgrade.Decide`:**
 
+0. **Runtime mismatch — always Review Queue**
+   - If both runtimes are known and differ by more than max(60s, 5% of the longer runtime),
+     the files are not the same content (one is truncated/corrupt, or a different cut such as
+     theatrical vs extended). No resolution/codec/bitrate signal can override this.
+
 1. **Resolution mismatch — keep higher**
+   - Pixel counts within 10% of each other are treated as equal resolution (crop
+     differences like 3840x1600 vs 3840x1608 are not an upgrade) and fall through to rule 2
    - Incoming higher resolution than existing → auto-replace (log action, no queue entry)
    - Existing higher resolution than incoming → auto-keep (discard incoming, log action, no queue entry)
 

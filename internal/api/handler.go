@@ -1636,10 +1636,10 @@ func (h *Handler) ResolveReviewEntry(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusAccepted, map[string]string{
-			"status":          "queued_for_encoding",
-			"staging_path":    stagingPath,
-			"library_path":    libraryPath,
-			"job_count":       fmt.Sprintf("%d", len(addedJobs)),
+			"status":       "queued_for_encoding",
+			"staging_path": stagingPath,
+			"library_path": libraryPath,
+			"job_count":    fmt.Sprintf("%d", len(addedJobs)),
 		})
 		return
 	}
@@ -1795,6 +1795,7 @@ func probeDuplicateFileInfo(ctx context.Context, prober *ffmpeg.Prober, path str
 		info.Width = probe.Width
 		info.Height = probe.Height
 		info.BitrateBps = probe.Bitrate
+		info.DurationSec = probe.Duration.Seconds()
 	}
 	return info
 }
@@ -1802,7 +1803,7 @@ func probeDuplicateFileInfo(ctx context.Context, prober *ffmpeg.Prober, path str
 // dupFileInfoToUpgrade adapts an intake.DuplicateFileInfo to upgrade.FileInfo
 // for upgrade.Decide.
 func dupFileInfoToUpgrade(f intake.DuplicateFileInfo) upgrade.FileInfo {
-	return upgrade.FileInfo{Codec: f.Codec, Width: f.Width, Height: f.Height, BitrateBps: f.BitrateBps}
+	return f.ToUpgrade()
 }
 
 // parseDuplicatePaths extracts the incoming/existing file paths from a
