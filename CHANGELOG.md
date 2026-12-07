@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-07
+
+### Added
+- Discard folder setting (`intake.discard_folder`, Settings → Discard folder;
+  default `<staging_folder>/Discarded`). Files MediaForge discards on its own
+  during duplicate auto-resolution are kept there instead of deleted. Never
+  emptied automatically.
+- Files modified: internal/config/config.go, internal/api/handler.go,
+  web/templates/index.html
+
 ### Fixed
 - Duplicate auto-resolution discarded a full-length incoming file in favor of a
   truncated library copy (real case: "The Polar Express (2004)" — library copy
